@@ -39,6 +39,8 @@ export async function setAllNews(): Promise<boolean> {
     item.Content = item.Content
   }
 
+  Events.Emit(Event.App.imagesLoaded, null)
+
   news.set(allNews)
   return true
 }

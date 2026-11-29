@@ -170,8 +170,18 @@ waitForCache:
 		return
 	}
 
+	// hide until all of the images loaded (converted to blob)
+	a.window.Hide()
+
 	a.SetView(1200, int(1200/(16.0/9.0)), AppNavigate, "main")
 	a.window.Center()
+
+	time.AfterFunc(2500*time.Millisecond, func() {
+		if !a.window.IsVisible() {
+			a.window.Show()
+			log.Warnf("Images not loaded in time, force showing the main view")
+		}
+	})
 }
 
 func (a *App) CreateNewWindow(options application.WebviewWindowOptions) *application.WebviewWindow {
@@ -398,6 +408,10 @@ func (a *App) RegisterListeners() {
 
 	a.app.Event.On(AppClose, func(e *application.CustomEvent) {
 		a.ToTray()
+	})
+
+	a.app.Event.On(ImagesLoaded, func(e *application.CustomEvent) {
+		a.window.Show()
 	})
 
 }

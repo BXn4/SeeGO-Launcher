@@ -8,6 +8,7 @@ const (
 	AppMinimize        = "app:minimize"
 	AppActive          = "app:active"
 	AppNotActive       = "app:notActive"
+	ImagesLoaded       = "app:imagesLoaded"
 	TermsAccept        = "terms:accept"
 	TermsDecline       = "terms:decline"
 	SplashSetProgress  = "splash:setCurrentProgress"

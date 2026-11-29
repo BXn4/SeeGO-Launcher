@@ -12,7 +12,7 @@ import (
 func Request(url string) (string, error) {
 	response, err := http.Get(url)
 	if err != nil {
-		log.Error(err)
+		log.Error(err.Error())
 		return "", err
 	}
 
@@ -21,8 +21,6 @@ func Request(url string) (string, error) {
 	if response.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("HTTP status is: %s", response.Status)
 	}
-
-	defer response.Body.Close()
 
 	body, err := io.ReadAll(response.Body)
 	if err != nil {

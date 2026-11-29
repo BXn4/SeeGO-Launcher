@@ -26,7 +26,7 @@ func GetCachePath() (string, error) {
 func GetCachedFilePath(dir, name string) (string, error) {
 	path, err := GetCachePath()
 	if err != nil {
-		return "", fmt.Errorf("Could not get home directory: %w", err)
+		return "", fmt.Errorf("Failed to get file path: %v Error: %w", name, err)
 	}
 	return filepath.Join(path, dir, name), nil
 }

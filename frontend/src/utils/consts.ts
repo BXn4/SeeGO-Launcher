@@ -22,6 +22,7 @@ export const Event = {
     notActive: "app:notActive",
     active: "app:active",
     updateSetting: "app:updateSetting",
+    imagesLoaded: "app:imagesLoaded"
   },
   Splash: {
     setCurrentProgress: "splash:setCurrentProgress",

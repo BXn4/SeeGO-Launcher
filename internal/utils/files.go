@@ -2,12 +2,19 @@ package utils
 
 import (
 	"archive/zip"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 )
+
+type SeeFile struct {
+	Name   string
+	Hash   string
+	Source string
+}
 
 // https://stackoverflow.com/questions/20357223/easy-way-to-unzip-file
 func Unzip(src, dest string) error {
@@ -72,4 +79,28 @@ func Unzip(src, dest string) error {
 	}
 
 	return nil
+}
+
+func ParseSeeFiles(response string) ([]SeeFile, error) {
+	var filesList []json.RawMessage
+	err := json.Unmarshal([]byte(response), &filesList)
+	if err != nil {
+		return nil, err
+	}
+	var data [][]any
+	err = json.Unmarshal(filesList[1], &data)
+	if err != nil {
+		return nil, err
+	}
+
+	var files []SeeFile
+	for _, file := range data {
+		files = append(files, SeeFile{
+			Name:   fmt.Sprint(file[0]),
+			Hash:   fmt.Sprint(file[1]),
+			Source: fmt.Sprint(file[2]),
+		})
+	}
+
+	return files, nil
 }

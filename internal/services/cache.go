@@ -48,21 +48,6 @@ func writeCache(dir, filename, v string) error {
 	return nil
 }
 
-func (s *CacheService) GetCachedTerms() (string, error) {
-	dir, err := paths.GetCachePath()
-	termsFile := filepath.Join(dir, TermsFileName)
-	termsData, err := os.ReadFile(termsFile)
-
-	if err != nil {
-		log.Error(err)
-		return err.Error(), err
-	}
-
-	log.Debug("Returned cached terms")
-
-	return string(termsData), nil
-}
-
 func (s *CacheService) GetAllNews() ([]*NewsItem, error) {
 	return getAllNews()
 }
@@ -74,58 +59,6 @@ func (s *CacheService) GetNewsImage(name string) []byte {
 	}
 
 	return image
-}
-
-func RefreshNews() (bool, error) {
-	localLatestNew, err := getLatestNew()
-	if err != nil {
-		return false, err
-	}
-
-	body, err := net.RequestNewsFeed("simplefeed", 1, 0)
-	if err != nil {
-		return false, fmt.Errorf("Failed to fetch news content: %w", err)
-	}
-
-	var items []json.RawMessage
-	if err := json.Unmarshal([]byte(body), &items); err != nil {
-		return false, fmt.Errorf("Failed to parse remote news: %w", err)
-	}
-
-	var remoteLatestNew *NewsItem
-	for _, raw := range items {
-		var entry []string
-		if err := json.Unmarshal(raw, &entry); err != nil {
-			continue
-		}
-		if len(entry) == 1 {
-			continue
-		}
-		if len(entry) < 2 {
-			return false, fmt.Errorf("Corrupted remote news entry")
-		}
-		remoteLatestNew = &NewsItem{
-			Title: entry[0],
-			Date:  entry[1],
-		}
-		break
-	}
-
-	if remoteLatestNew == nil {
-		return false, fmt.Errorf("No valid remote news entry found")
-	}
-
-	if localLatestNew.Date != remoteLatestNew.Date {
-		log.Info("News was updated! Refreshing cache...")
-		if err := refreshNews(); err != nil {
-			return false, fmt.Errorf("Failed to refresh news: %w", err)
-		}
-	} else {
-		log.Debug("Latest new")
-		return false, nil
-	}
-
-	return true, nil
 }
 
 func getNewsImage(name string) ([]byte, error) {
@@ -192,6 +125,163 @@ func getAllNews() ([]*NewsItem, error) {
 	return allNews, nil
 }
 
+func (s *CacheService) GetCachedTerms() (string, error) {
+	dir, err := paths.GetCachePath()
+	termsFile := filepath.Join(dir, TermsFileName)
+	termsData, err := os.ReadFile(termsFile)
+
+	if err != nil {
+		log.Error(err)
+		return err.Error(), err
+	}
+
+	log.Debug("Returned cached terms")
+
+	return string(termsData), nil
+}
+
+func LoadCache() error {
+	if err := paths.CheckDirs(); err != nil {
+		return err
+	}
+
+	seeFilesListRemote, err := net.Request(endpoints.FilesList)
+	if err != nil {
+		return err
+	}
+
+	if !(net.IsJSONResponseOK(seeFilesListRemote)) {
+		return fmt.Errorf("SeeFiles response is not OK!")
+	}
+
+	locale := localization.Get(locales.SplashLoading, ConfigService().GetLanguage())
+	bar := utils.CreateProgressBar(1, locale)
+	bar.Set(0)
+	utils.CurrentLoadingProgress = bar.GetRender()
+
+	if !isTermsUpToDate() {
+		println("not")
+		bar.Finish()
+		err := refreshTerms()
+		if err != nil {
+			log.Errorf("Failed to refresh terms, reason: %v", err.Error())
+			return err
+		}
+	}
+
+	if !isNewsUpToDate() {
+		bar.Finish()
+		err := refreshNews()
+		if err != nil {
+			log.Errorf("Failed to refresh news, reason: %v", err.Error())
+			return err
+		}
+	}
+
+	bar.Finish()
+
+	return nil
+}
+func isTermsUpToDate() bool {
+	termsRemote, err := net.Request(endpoints.Terms)
+	if err != nil {
+		println("false")
+		return false
+	}
+
+	termsLocalPath, err := paths.GetCachedFilePath("", TermsFileName)
+	if err != nil {
+		return false
+	}
+
+	termsLocal, err := os.ReadFile(termsLocalPath)
+	if err != nil {
+		return false
+	}
+
+	if !utils.CompareHashes(termsRemote, string(termsLocal)) {
+		return false
+	}
+
+	return true
+}
+
+func refreshTerms() error {
+	log.Debug("Refreshing terms...")
+	termsPath, err := paths.GetCachedFilePath("", TermsFileName)
+	if err != nil {
+		return err
+	}
+
+	_, err = os.ReadFile(termsPath)
+	termsMissing := os.IsNotExist(err)
+	if err != nil && !termsMissing {
+		return fmt.Errorf("Failed to read %s: %w", TermsFileName, err)
+	}
+
+	locale := localization.Get(locales.SplashDownloadingTerms, ConfigService().GetLanguage())
+	bar := utils.CreateProgressBar(1, locale)
+	bar.Set(0)
+	utils.CurrentLoadingProgress = bar.GetRender()
+	terms, err := net.Request(endpoints.Terms)
+	if err != nil {
+		bar.Finish()
+		return fmt.Errorf("Failed to fetch terms content: %w", err)
+	}
+
+	if err := writeCache("", TermsFileName, terms); err != nil {
+		bar.Finish()
+		return fmt.Errorf("Failed to write terms: %w", err)
+	}
+
+	bar.Set(1)
+	bar.Finish()
+
+	return nil
+}
+
+func isNewsUpToDate() bool {
+	latestNewsRemote, err := net.RequestNewsFeed("feed", 1, 0)
+	if err != nil {
+		return false
+	}
+
+	var remoteNews []json.RawMessage
+	if err := json.Unmarshal([]byte(latestNewsRemote), &remoteNews); err != nil {
+		log.Errorf("Failed to parse remote news: %w", err.Error())
+		return false
+	}
+
+	if len(remoteNews) == 0 {
+		log.Errorf("No remote news found")
+		return false
+	}
+
+	var news []string
+	if err := json.Unmarshal(remoteNews[0], &news); err != nil {
+		log.Errorf("Failed to parse remote news: %v", err.Error())
+		return false
+	}
+
+	if len(news) < 2 {
+		log.Errorf("Corrupted remote news")
+		return false
+	}
+	remoteDate := news[1]
+
+	latestNew, err := getLatestNew()
+	if err != nil {
+		return false
+	}
+
+	if remoteDate != latestNew.Date {
+		log.Info("The news date is different!")
+		return false
+	}
+
+	return true
+}
+
 func getLatestNew() (*NewsItem, error) {
 	newsPath, err := paths.GetCachedFilePath("news", NewsFileName)
 	if err != nil {
@@ -236,153 +326,12 @@ func getLatestNew() (*NewsItem, error) {
 	return news, nil
 }
 
-func CheckHashes() error {
-	termsRemote, err := net.Request(endpoints.Terms)
-	if err != nil {
-		return err
-	}
-	termsLocalPath, err := paths.GetCachedFilePath("", TermsFileName)
-	if err != nil {
-		return err
-	}
-
-	locale := localization.Get(locales.SplashLoadingTerms, ConfigService().GetLanguage())
-	bar := utils.CreateProgressBar(1, locale)
-	bar.Set(0)
-	utils.CurrentLoadingProgress = bar.GetRender()
-	termsLocal, err := os.ReadFile(termsLocalPath)
-	if err != nil {
-		bar.Finish()
-		return err
-	}
-
-	if !utils.CompareHashes(termsRemote, string(termsLocal)) {
-		bar.Finish()
-		return fmt.Errorf("The hashes different!")
-	}
-
-	bar.Set(1)
-	bar.Finish()
-
-	localeNews := localization.Get(locales.SplashLoadingNews, ConfigService().GetLanguage())
-	barNews := utils.CreateProgressBar(1, localeNews)
-	barNews.Set(0)
-	utils.CurrentLoadingProgress = barNews.GetRender()
-
-	latestNewsRemote, err := net.RequestNewsFeed("feed", 1, 0)
-	if err != nil {
-		return err
-	}
-
-	var remoteItems []json.RawMessage
-	if err := json.Unmarshal([]byte(latestNewsRemote), &remoteItems); err != nil {
-		return fmt.Errorf("Failed to parse remote news: %w", err)
-	}
-	if len(remoteItems) == 0 {
-		return fmt.Errorf("No remote news found")
-	}
-
-	var remoteEntry []string
-	if err := json.Unmarshal(remoteItems[0], &remoteEntry); err != nil {
-		return fmt.Errorf("Failed to parse remote news: %w", err)
-	}
-	if len(remoteEntry) < 2 {
-		return fmt.Errorf("Corrupted remote news")
-	}
-	remoteDate := remoteEntry[1]
-
-	latestNew, err := getLatestNew()
-	if err != nil {
-		return err
-	}
-
-	if remoteDate != latestNew.Date {
-		return fmt.Errorf("The news date is different!")
-	}
-
-	barNews.Set(1)
-	barNews.Finish()
-
-	log.Info("Hashes okay!")
-
-	return nil
-}
-
-func LoadCache() error {
-	if err := paths.CheckDirs(); err != nil {
-		return err
-	}
-
-	seeFilesListRemote, err := net.Request(endpoints.FilesList)
-	if err != nil {
-		return err
-	}
-
-	if !(net.IsJSONResponseOK(seeFilesListRemote)) {
-		return fmt.Errorf("SeeFiles response is not OK!")
-	}
-
-	if err := CheckHashes(); err != nil {
-		log.Info("Hash mismatch! Refreshing cache...")
-
-		if err := refreshTerms(); err != nil {
-			log.Errorf("Failed to refresh terms: %v", err)
-			return err
-		}
-
-		log.Info("Terms done!")
-
-		// only need to refresh, if the cached latest new different from the remote
-		if err := refreshNews(); err != nil {
-			log.Errorf("Failed to refresh news: %v", err)
-			return err
-		}
-		log.Info("News done!")
-	}
-
-	return nil
-}
-
-func refreshTerms() error {
-	log.Debug("Refreshing terms...")
-	termsPath, err := paths.GetCachedFilePath("", TermsFileName)
-	if err != nil {
-		return err
-	}
-
-	_, err = os.ReadFile(termsPath)
-	termsMissing := os.IsNotExist(err)
-	if err != nil && !termsMissing {
-		return fmt.Errorf("Failed to read %s: %w", TermsFileName, err)
-	}
-
-	if termsMissing {
-		locale := localization.Get(locales.SplashDownloadingTerms, ConfigService().GetLanguage())
-		bar := utils.CreateProgressBar(1, locale)
-		bar.Set(0)
-		utils.CurrentLoadingProgress = bar.GetRender()
-		terms, err := net.Request(endpoints.Terms)
-		if err != nil {
-			bar.Finish()
-			return fmt.Errorf("Failed to fetch terms content: %w", err)
-		}
-
-		if err := writeCache("", TermsFileName, terms); err != nil {
-			bar.Finish()
-			return fmt.Errorf("Failed to write terms: %w", err)
-		}
-
-		bar.Set(1)
-		bar.Finish()
-	}
-	return nil
-}
-
 func refreshNews() error {
 	// 1/0 latest <- 0 always latest
 	// each news have ["next"]
 	// fetch until theres no ["next"] in it.
 	// 1/i until no ["next"]
+
 	log.Debug("Refreshing news...")
 	page := 0
 	count := 1
@@ -444,7 +393,60 @@ func refreshNews() error {
 	if err := writeCache("news", NewsFileName, string(joined)); err != nil {
 		return fmt.Errorf("Failed to write news: %w", err)
 	}
+
 	return nil
+}
+
+func RefreshNews() (bool, error) {
+	localLatestNew, err := getLatestNew()
+	if err != nil {
+		return false, err
+	}
+
+	body, err := net.RequestNewsFeed("simplefeed", 1, 0)
+	if err != nil {
+		return false, fmt.Errorf("Failed to fetch news content: %w", err)
+	}
+
+	var items []json.RawMessage
+	if err := json.Unmarshal([]byte(body), &items); err != nil {
+		return false, fmt.Errorf("Failed to parse remote news: %w", err)
+	}
+
+	var remoteLatestNew *NewsItem
+	for _, raw := range items {
+		var entry []string
+		if err := json.Unmarshal(raw, &entry); err != nil {
+			continue
+		}
+		if len(entry) == 1 {
+			continue
+		}
+		if len(entry) < 2 {
+			return false, fmt.Errorf("Corrupted remote news entry")
+		}
+		remoteLatestNew = &NewsItem{
+			Title: entry[0],
+			Date:  entry[1],
+		}
+		break
+	}
+
+	if remoteLatestNew == nil {
+		return false, fmt.Errorf("No valid remote news entry found")
+	}
+
+	if localLatestNew.Date != remoteLatestNew.Date {
+		log.Info("News was updated! Refreshing cache...")
+		if err := refreshNews(); err != nil {
+			return false, fmt.Errorf("Failed to refresh news: %w", err)
+		}
+	} else {
+		log.Debug("Latest new")
+		return false, nil
+	}
+
+	return true, nil
 }
 
 func downloadNewsImages(names []string) error {

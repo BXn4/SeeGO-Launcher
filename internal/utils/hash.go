@@ -1,13 +1,13 @@
 package utils
 
 import (
-	"crypto/md5"
+	"crypto/sha256"
 	"encoding/hex"
 )
 
-// Returns the MD5 hash of the string (v = value)
+// Returns the SHA256 hash of the string (v = value)
 func GetHash(v string) string {
-	hash := md5.Sum([]byte(v))
+	hash := sha256.Sum256([]byte(v))
 	return hex.EncodeToString(hash[:])
 }
 
