@@ -48,9 +48,9 @@ Difference from the original:
 ### Development
 **Depends on:**
 - [Go](https://go.dev/dl/) `>= 1.26`
-- [Wails](https://v3.wails.io/quick-start/installation/) `v3.0.0`
+- [Wails](https://v3.wails.io/quick-start/installation/) `v3.1.0`
 ```bash
-go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 ```
 
 ### Running locally
