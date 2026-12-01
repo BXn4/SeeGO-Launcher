@@ -241,7 +241,7 @@ func refreshSeeFiles() error {
 		localPath, err := paths.GetCachedSeeFilePath(file.Name)
 
 		_, statErr := os.Stat(localPath)
-		fileMissing := statErr != nil
+		fileMissing := statErr != nil || !utils.CompareFileHash(localPath, file.Hash)
 
 		if err != nil {
 			return fmt.Errorf("Failed to read %s: %w", file.Name, err)
