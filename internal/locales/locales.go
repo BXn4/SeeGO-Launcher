@@ -13,6 +13,7 @@ const (
 	SplashDownloadingNews   = "splash-downloading-news"
 	SplashDownloadingImages = "splash-downloading-images"
 	OpenedInBrowserWindow   = "opened-browser-window"
+	SplashDownloading       = "splash-downloading"
 
 	// dialog
 	TermsDeclinedTitle   = "terms-declined-dialog-title"

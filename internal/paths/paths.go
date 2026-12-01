@@ -26,9 +26,17 @@ func GetCachePath() (string, error) {
 func GetCachedFilePath(dir, name string) (string, error) {
 	path, err := GetCachePath()
 	if err != nil {
-		return "", fmt.Errorf("Failed to get file path: %v Error: %w", name, err)
+		return "", fmt.Errorf("Failed to get file path: %v Error: %v", name, err.Error())
 	}
 	return filepath.Join(path, dir, name), nil
+}
+
+func GetCachedSeeFilePath(name string) (string, error) {
+	path, err := GetSeePath()
+	if err != nil {
+		return "", fmt.Errorf("Failed to get file path: %v Error: %v", name, err.Error())
+	}
+	return filepath.Join(path, name), nil
 }
 
 func GetSeePath() (string, error) {
@@ -68,13 +76,13 @@ func checkSeeDir() error {
 
 func CheckDirs() error {
 	if err := checkCacheDir(); err != nil {
-		return fmt.Errorf("Failed to check the cache dir: %s", err)
+		return fmt.Errorf("Failed to check the cache dir: %v", err.Error())
 	}
 	if err := checkNewsDir(); err != nil {
-		return fmt.Errorf("Failed to check the news dir: %s", err)
+		return fmt.Errorf("Failed to check the news dir: %v", err.Error())
 	}
 	if err := checkSeeDir(); err != nil {
-		return fmt.Errorf("Failed to check the see dir: %s", err)
+		return fmt.Errorf("Failed to check the see dir: %v", err.Error())
 	}
 	return nil
 }

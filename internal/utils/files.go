@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/charmbracelet/log"
 )
 
 type SeeFile struct {
@@ -85,11 +87,13 @@ func ParseSeeFiles(response string) ([]SeeFile, error) {
 	var filesList []json.RawMessage
 	err := json.Unmarshal([]byte(response), &filesList)
 	if err != nil {
+		log.Errorf("Failed to parse see Files, error: %v", err.Error())
 		return nil, err
 	}
 	var data [][]any
 	err = json.Unmarshal(filesList[1], &data)
 	if err != nil {
+		log.Errorf("Failed to parse see Files, error: %v", err.Error())
 		return nil, err
 	}
 

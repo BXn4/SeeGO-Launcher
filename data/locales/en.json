@@ -9,6 +9,7 @@
   "splash-downloading-terms": "Downloading terms",
   "splash-downloading-news": "Downloading news",
   "splash-downloading-images": "Downloading images",
+  "splash-downloading": "Downloading: %s (%s.zip)",
   "window-minimize": "Minimize",
   "window-close": "Close",
   "play-title-ready": "Play",

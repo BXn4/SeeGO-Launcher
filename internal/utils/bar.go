@@ -35,3 +35,7 @@ func (p *ProgressBar) GetRender() string {
 func (p *ProgressBar) Finish() error {
 	return p.bar.Finish()
 }
+
+func (p *ProgressBar) Describe(desc string) {
+	p.bar.Describe(desc)
+}

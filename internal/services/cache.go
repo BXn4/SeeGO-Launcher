@@ -16,6 +16,8 @@ import (
 	"github.com/charmbracelet/log"
 )
 
+// lowercase func for backend (internal only), and uppercase func is exported to frontend
+
 type CacheService struct{}
 
 type NewsItem struct {
@@ -145,22 +147,21 @@ func LoadCache() error {
 		return err
 	}
 
-	seeFilesListRemote, err := net.Request(endpoints.FilesList)
-	if err != nil {
-		return err
-	}
-
-	if !(net.IsJSONResponseOK(seeFilesListRemote)) {
-		return fmt.Errorf("SeeFiles response is not OK!")
-	}
-
 	locale := localization.Get(locales.SplashLoading, ConfigService().GetLanguage())
 	bar := utils.CreateProgressBar(1, locale)
 	bar.Set(0)
 	utils.CurrentLoadingProgress = bar.GetRender()
 
+	if !isSeeFilesUpToDate() {
+		bar.Finish()
+		err := refreshSeeFiles()
+		if err != nil {
+			log.Errorf("Failed to refresh seeFiles, reason: %v", err.Error())
+			return err
+		}
+	}
+
 	if !isTermsUpToDate() {
-		println("not")
 		bar.Finish()
 		err := refreshTerms()
 		if err != nil {
@@ -182,10 +183,120 @@ func LoadCache() error {
 
 	return nil
 }
+
+func isSeeFilesUpToDate() bool {
+	seeFilesListRemote, err := net.Request(endpoints.FilesList)
+	if err != nil {
+		return false
+	}
+
+	if !(net.IsJSONResponseOK(string(seeFilesListRemote))) {
+		log.Errorf("SeeFiles response is not OK!")
+		return false
+	}
+
+	seeFilesList, err := utils.ParseSeeFiles(string(seeFilesListRemote))
+	if err != nil {
+		return false
+	}
+
+	for _, file := range seeFilesList {
+		localFile, err := paths.GetCachedSeeFilePath(file.Name)
+		if err != nil {
+			return false
+		}
+
+		matches := utils.CompareFileHash(localFile, file.Hash)
+		if !matches {
+			return false
+		}
+	}
+
+	return true
+}
+
+func refreshSeeFiles() error {
+	log.Debug("Refreshing seeFiles...")
+	seeFilesListRemote, err := net.Request(endpoints.FilesList)
+	if err != nil {
+		return err
+	}
+
+	if !(net.IsJSONResponseOK(string(seeFilesListRemote))) {
+		log.Errorf("SeeFiles response is not OK!")
+		return err
+	}
+
+	seeFilesList, err := utils.ParseSeeFiles(string(seeFilesListRemote))
+	if err != nil {
+		return err
+	}
+
+	locale := localization.Get(locales.SplashDownloading, ConfigService().GetLanguage())
+	bar := utils.CreateProgressBar(len(seeFilesList), locale)
+	bar.Set(0)
+	utils.CurrentLoadingProgress = bar.GetRender()
+
+	for _, file := range seeFilesList {
+		localPath, err := paths.GetCachedSeeFilePath(file.Name)
+
+		_, statErr := os.Stat(localPath)
+		fileMissing := statErr != nil
+
+		if err != nil {
+			return fmt.Errorf("Failed to read %s: %w", file.Name, err)
+		}
+
+		if fileMissing {
+			bar.Describe(fmt.Sprintf(locale, file.Name, file.Source))
+			utils.CurrentLoadingProgress = bar.GetRender()
+
+			time.Sleep(150 * time.Millisecond)
+
+			data, err := net.RequestSeeFile(file.Source)
+			if err != nil {
+				bar.Finish()
+				return fmt.Errorf("Failed to download %s: %v", file.Name, err.Error())
+			}
+
+			err = os.MkdirAll(filepath.Dir(localPath), 0o755)
+			if err != nil {
+				bar.Finish()
+				return fmt.Errorf("Failed to create directory for %s: %v", file.Name, err.Error())
+			}
+
+			zip := localPath + ".zip"
+			err = os.WriteFile(zip, data, 0o644)
+			if err != nil {
+				bar.Finish()
+				return fmt.Errorf("Failed to write %s: %v", file.Name, err.Error())
+			}
+
+			err = utils.Unzip(zip, filepath.Dir(localPath))
+			os.Remove(zip)
+			if err != nil {
+				bar.Finish()
+				return fmt.Errorf("Failed to unzip %s: %v", file.Name, err.Error())
+			}
+
+			if !utils.CompareFileHash(localPath, file.Hash) {
+				os.Remove(localPath)
+				bar.Finish()
+				return fmt.Errorf("Hash mismatch for %s", file.Name)
+			}
+
+			bar.Add(1)
+		}
+	}
+
+	bar.Finish()
+
+	return nil
+}
+
 func isTermsUpToDate() bool {
 	termsRemote, err := net.Request(endpoints.Terms)
 	if err != nil {
-		println("false")
 		return false
 	}
 
@@ -199,7 +310,7 @@ func isTermsUpToDate() bool {
 		return false
 	}
 
-	if !utils.CompareHashes(termsRemote, string(termsLocal)) {
+	if !utils.CompareStringHashes(string(termsRemote), string(termsLocal)) {
 		return false
 	}
 
@@ -229,7 +340,7 @@ func refreshTerms() error {
 		return fmt.Errorf("Failed to fetch terms content: %w", err)
 	}
 
-	if err := writeCache("", TermsFileName, terms); err != nil {
+	if err := writeCache("", TermsFileName, string(terms)); err != nil {
 		bar.Finish()
 		return fmt.Errorf("Failed to write terms: %w", err)
 	}

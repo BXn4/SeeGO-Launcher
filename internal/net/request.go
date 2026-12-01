@@ -9,29 +9,29 @@ import (
 	"github.com/charmbracelet/log"
 )
 
-func Request(url string) (string, error) {
+func Request(url string) ([]byte, error) {
 	response, err := http.Get(url)
 	if err != nil {
 		log.Error(err.Error())
-		return "", err
+		return nil, err
 	}
 
 	defer response.Body.Close()
 
 	if response.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("HTTP status is: %s", response.Status)
+		return nil, fmt.Errorf("HTTP status is: %s", response.Status)
 	}
 
 	body, err := io.ReadAll(response.Body)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
 	if len(body) == 0 {
-		return "", fmt.Errorf("The body is empty!")
+		return nil, fmt.Errorf("The body is empty!")
 	}
 
-	return string(body), nil
+	return body, nil
 }
 
 func RequestTermsVersion() (string, error) {
@@ -39,7 +39,7 @@ func RequestTermsVersion() (string, error) {
 	if err != nil {
 		return err.Error(), err
 	}
-	return response, err
+	return string(response), err
 }
 
 func RequestCategories(account string) (string, error) {
@@ -48,7 +48,7 @@ func RequestCategories(account string) (string, error) {
 	if err != nil {
 		return err.Error(), err
 	}
-	return response, err
+	return string(response), err
 }
 
 func RequestItems(account string, categoryID int) (string, error) {
@@ -57,7 +57,7 @@ func RequestItems(account string, categoryID int) (string, error) {
 	if err != nil {
 		return err.Error(), err
 	}
-	return response, err
+	return string(response), err
 }
 
 func RequestSeeFileList() (string, error) {
@@ -66,7 +66,12 @@ func RequestSeeFileList() (string, error) {
 	if err != nil {
 		return err.Error(), err
 	}
-	return response, err
+	return string(response), err
+}
+
+func RequestSeeFile(name string) ([]byte, error) {
+	url := fmt.Sprintf("%s/%s.zip", endpoints.Files, name)
+	return Request(url)
 }
 
 func RequestNewsFeed(feed string, count, page int) (string, error) {
@@ -80,7 +85,7 @@ func RequestNewsFeed(feed string, count, page int) (string, error) {
 		return err.Error(), err
 	}
 
-	return response, err
+	return string(response), err
 }
 
 func RequestNewsImage(name string) (string, error) {
@@ -91,5 +96,5 @@ func RequestNewsImage(name string) (string, error) {
 		return err.Error(), err
 	}
 
-	return response, err
+	return string(response), err
 }

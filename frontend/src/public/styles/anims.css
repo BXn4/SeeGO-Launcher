@@ -91,17 +91,8 @@ html.disable-animations .navbar-button:hover {
     }
 }
 
-
-.button {
-    transition: transform 0.2s ease-in-out;
-}
-
 .item-image img {
     transition: transform 0.2s;
-}
-
-.socials {
-    transition: transform 0.2s ease-in-out;
 }
 
 .button:hover {
@@ -110,10 +101,6 @@ html.disable-animations .navbar-button:hover {
 
 .item-image img:hover {
     transform: scale(1.2);
-}
-
-.socials:hover {
-    transform: scale(1.05);
 }
 
 .slider {
