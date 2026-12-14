@@ -248,10 +248,10 @@ func refreshSeeFiles() error {
 		}
 
 		if fileMissing {
-			bar.Describe(fmt.Sprintf(locale, file.Name, file.Source))
+			bar.Describe(fmt.Sprintf(locale, file.Name))
 			utils.CurrentLoadingProgress = bar.GetRender()
 
-			time.Sleep(150 * time.Millisecond)
+			time.Sleep(250 * time.Millisecond)
 
 			data, err := net.RequestSeeFile(file.Source)
 			if err != nil {
@@ -359,7 +359,7 @@ func isNewsUpToDate() bool {
 
 	var remoteNews []json.RawMessage
 	if err := json.Unmarshal([]byte(latestNewsRemote), &remoteNews); err != nil {
-		log.Errorf("Failed to parse remote news: %w", err.Error())
+		log.Errorf("Failed to parse remote news: %v", err.Error())
 		return false
 	}
 
